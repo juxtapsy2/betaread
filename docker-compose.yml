@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-betaread}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-betaread}
+      POSTGRES_DB: ${POSTGRES_DB:-betaread}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # MinIO's official images were removed from Docker Hub (Sept 2026) and
+  # Quay blocks anonymous pulls. Silo is the maintained community fork with
+  # the same S3 API, env vars, and /minio/health/live endpoint.
+  minio:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-betaread}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-betaread-secret}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      HTTP_ADDR: ":8080"
+      GIN_MODE: ${GIN_MODE:-release}
+      DATABASE_URL: postgres://${POSTGRES_USER:-betaread}:${POSTGRES_PASSWORD:-betaread}@postgres:5432/${POSTGRES_DB:-betaread}?sslmode=disable
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ai:
+    build: ./ai
+    environment:
+      SERVICE_NAME: ${AI_SERVICE_NAME:-betaread-ai}
+      LOG_LEVEL: ${AI_LOG_LEVEL:-info}
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/internal/v1/health/live', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+  minio_data:
