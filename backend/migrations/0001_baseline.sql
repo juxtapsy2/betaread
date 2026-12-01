@@ -1,0 +1,8 @@
+-- Baseline migration.
+--
+-- Establishes the migration history table baseline. Domain schema changes
+-- (users, gyms, walls, routes, beta, analysis) are introduced by subsequent
+-- feature-specific migrations.
+--
+-- Do not wrap statements in BEGIN/COMMIT: the migration runner manages the
+-- transaction for each file.
