@@ -19,8 +19,9 @@ Mobile-first bouldering app: capture a wall image, detect climbing holds, identi
 
 ```text
 backend/   Go API (Gin, pgx, migrations, OpenAPI contract)
-ai/        Python AI service (FastAPI, pipelines later)
+ai/        Python AI service (FastAPI, ONNX hold detection, Beta inference)
 mobile/    Expo application
+assets/    Sample wall photos used by detection tests and the e2e script
 docs/      Architecture decision records and API/AI docs
 ```
 
@@ -69,6 +70,13 @@ cd ai && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 # Mobile
 cd mobile && npx tsc --noEmit && npx expo lint && npx jest
+```
+
+End-to-end flow against a running Docker stack (upload → detection → Beta →
+corrections → AVIF round-trip):
+
+```bash
+ai/.venv/bin/python scripts/e2e_route_detection.py
 ```
 
 Integration tests that need PostgreSQL run only when `TEST_DATABASE_URL` is set
