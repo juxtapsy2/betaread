@@ -32,6 +32,14 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BetaRead accesses your photos so you can analyze bouldering wall images.",
+          "cameraPermission": "BetaRead uses the camera to capture bouldering wall images for analysis.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {
