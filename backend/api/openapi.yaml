@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bouldering Beta Assistant API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Public API contract for the Go backend. The mobile application talks only
     to this API; internal AI service endpoints are never exposed here.
@@ -11,12 +11,15 @@ servers:
 tags:
   - name: health
     description: Service liveness and readiness probes
+  - name: uploads
+    description: Wall image uploads
+  - name: analyses
+    description: Hold detection analyses, corrections, and suggested Beta
 paths:
   /health/live:
     get:
       operationId: getLiveness
       summary: Liveness probe
-      description: Returns 200 while the process is running. Does not depend on downstream services.
       tags: [health]
       responses:
         "200":
@@ -29,7 +32,6 @@ paths:
     get:
       operationId: getReadiness
       summary: Readiness probe
-      description: Returns 200 when the service can reach its dependencies (PostgreSQL), otherwise 503.
       tags: [health]
       responses:
         "200":
@@ -44,7 +46,291 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
+  /uploads:
+    post:
+      operationId: createUpload
+      summary: Upload a wall image
+      description: |
+        Accepts a JPEG/PNG/WebP/AVIF image as multipart/form-data under the field
+        name `image`. Stores it in object storage and returns its identifier.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Upload created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          description: Image exceeds the configured size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /uploads/{uploadId}/image:
+    get:
+      operationId: getUploadImage
+      summary: Retrieve the stored image
+      tags: [uploads]
+      parameters:
+        - $ref: "#/components/parameters/uploadId"
+      responses:
+        "200":
+          description: Image bytes
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+            image/avif:
+              schema: { type: string, format: binary }
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /analyses:
+    get:
+      operationId: listAnalyses
+      summary: List recent analyses
+      tags: [analyses]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Recent analyses, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnalysisSummary"
+    post:
+      operationId: createAnalysis
+      summary: Start hold detection for an uploaded image
+      description: |
+        Creates an analysis job in `pending` state and schedules processing.
+        Poll `GET /analyses/{analysisId}` until the status becomes
+        `completed` or `failed`.
+      tags: [analyses]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upload_id]
+              properties:
+                upload_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Analysis scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /analyses/{analysisId}:
+    get:
+      operationId: getAnalysis
+      summary: Get analysis status, detected holds, color groups, and Beta
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+      responses:
+        "200":
+          description: Analysis detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /analyses/{analysisId}/beta:
+    post:
+      operationId: generateBeta
+      summary: Infer a suggested sequence for a color group
+      description: |
+        Runs sequence inference for the holds in the given color group and
+        replaces any previous Beta for this analysis. The result is a
+        heuristic suggestion and must be presented with its uncertainty.
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [color_group_id]
+              properties:
+                color_group_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Suggested Beta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Beta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Analysis is not in `completed` state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: confirmBeta
+      summary: Confirm or unconfirm the current Beta
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              properties:
+                confirmed: { type: boolean }
+      responses:
+        "200":
+          description: Updated Beta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Beta"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No Beta exists yet for this analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /analyses/{analysisId}/holds:
+    post:
+      operationId: addHold
+      summary: Add a hold manually (user correction)
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldInput"
+      responses:
+        "201":
+          description: Hold created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hold"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /analyses/{analysisId}/holds/{holdId}:
+    patch:
+      operationId: updateHold
+      summary: Move a hold to another color group (user correction)
+      description: Corrections invalidate any existing Beta for the analysis.
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+        - $ref: "#/components/parameters/holdId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [color_group_id]
+              properties:
+                color_group_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Hold updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hold"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteHold
+      summary: Delete a hold (user correction)
+      description: Corrections invalidate any existing Beta for the analysis.
+      tags: [analyses]
+      parameters:
+        - $ref: "#/components/parameters/analysisId"
+        - $ref: "#/components/parameters/holdId"
+      responses:
+        "204":
+          description: Hold deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  parameters:
+    analysisId:
+      name: analysisId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    uploadId:
+      name: uploadId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    holdId:
+      name: holdId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
     HealthResponse:
       type: object
@@ -52,11 +338,9 @@ components:
       properties:
         status:
           type: string
-          description: Health state, e.g. ok, ready, unavailable.
           examples: ["ok"]
         version:
           type: string
-          description: Build version of the service.
           examples: ["dev"]
     Error:
       type: object
@@ -72,3 +356,129 @@ components:
             message:
               type: string
               examples: ["resource not found"]
+    Upload:
+      type: object
+      required: [id, content_type, byte_size]
+      properties:
+        id: { type: string, format: uuid }
+        content_type:
+          type: string
+          examples: ["image/jpeg"]
+        byte_size: { type: integer, format: int64 }
+    AnalysisStatus:
+      type: string
+      enum: [pending, processing, completed, failed]
+    AnalysisSummary:
+      type: object
+      required: [id, upload_id, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        upload_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/AnalysisStatus" }
+        error:
+          type: string
+          nullable: true
+          description: Present when status is `failed`; sanitized, no internal details.
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+    ColorGroup:
+      type: object
+      required: [id, position, rgb, label, hold_count]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, description: Stable display order }
+        rgb:
+          type: array
+          items: { type: integer, minimum: 0, maximum: 255 }
+          minItems: 3
+          maxItems: 3
+        label:
+          type: string
+          description: Nearest basic color name (presentation aid, not ground truth).
+          examples: ["blue"]
+        hold_count: { type: integer }
+    Hold:
+      type: object
+      required: [id, color_group_id, bbox, rgb, source, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        color_group_id: { type: string, format: uuid, nullable: true }
+        bbox:
+          type: object
+          description: Normalized coordinates relative to the original image.
+          required: [x, y, w, h]
+          properties:
+            x: { type: number, minimum: 0, maximum: 1 }
+            y: { type: number, minimum: 0, maximum: 1 }
+            w: { type: number, exclusiveMinimum: 0, maximum: 1 }
+            h: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        rgb:
+          type: array
+          items: { type: integer, minimum: 0, maximum: 255 }
+          minItems: 3
+          maxItems: 3
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+          description: AI detection confidence; null for user-added holds.
+        source: { type: string, enum: [ai, user] }
+        created_at: { type: string, format: date-time }
+    HoldInput:
+      type: object
+      required: [x, y, w, h, color_group_id]
+      properties:
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        w: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        h: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        color_group_id: { type: string, format: uuid }
+    BetaStep:
+      type: object
+      required: [position, hold_id, confidence]
+      properties:
+        position: { type: integer, minimum: 1 }
+        hold_id: { type: string, format: uuid }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+    Beta:
+      type: object
+      required: [steps, overall_confidence, notes, confirmed]
+      properties:
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/BetaStep" }
+        overall_confidence: { type: number, minimum: 0, maximum: 1 }
+        notes:
+          type: array
+          items: { type: string }
+          description: Uncertainty and interpretation notes that must be shown to the user.
+        confirmed: { type: boolean }
+    AnalysisDetail:
+      type: object
+      required:
+        [id, upload_id, status, created_at, color_groups, holds]
+      properties:
+        id: { type: string, format: uuid }
+        upload_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/AnalysisStatus" }
+        error: { type: string, nullable: true }
+        image_url:
+          type: string
+          description: Backend-relative URL of the stored image.
+          examples: ["/api/v1/uploads/…/image"]
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+        color_groups:
+          type: array
+          items: { $ref: "#/components/schemas/ColorGroup" }
+        holds:
+          type: array
+          items: { $ref: "#/components/schemas/Hold" }
+        beta:
+          allOf:
+            - $ref: "#/components/schemas/Beta"
+          nullable: true
+          description: Latest suggested Beta, or null when none has been generated.

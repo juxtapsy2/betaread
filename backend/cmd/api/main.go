@@ -13,10 +13,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"betaread/backend/internal/ai"
 	"betaread/backend/internal/config"
 	"betaread/backend/internal/handler"
 	"betaread/backend/internal/migrate"
 	"betaread/backend/internal/repository"
+	"betaread/backend/internal/service"
+	"betaread/backend/internal/storage"
 )
 
 // version is injected at build time via -ldflags.
@@ -51,8 +54,21 @@ func run() error {
 	}
 	slog.Info("migrations up to date")
 
+	objects, err := storage.New(cfg.StorageEndpoint, cfg.StorageAccessKey, cfg.StorageSecretKey, cfg.StorageBucket, cfg.StorageUseSSL)
+	if err != nil {
+		return err
+	}
+
+	aiClient := ai.NewClient(cfg.AIServiceURL, cfg.AnalysisTimeout)
+	analysisService := service.New(pool, objects, aiClient, cfg.UploadMaxBytes, cfg.AnalysisTimeout)
+
 	gin.SetMode(cfg.GinMode)
-	router := handler.NewRouter(handler.NewHealth(pool, version), cfg.CORSAllowedOrigins)
+	router := handler.NewRouter(
+		handler.NewHealth(pool, version),
+		handler.NewUploads(analysisService, cfg.UploadMaxBytes),
+		handler.NewAnalyses(analysisService),
+		cfg.CORSAllowedOrigins,
+	)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
