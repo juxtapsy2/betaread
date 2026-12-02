@@ -27,7 +27,9 @@ docs/      Architecture decision records and API/AI docs
 ## Quick start (testing phase — everything via Docker)
 
 ```bash
-cp .env.example .env          # adjust if needed
+cp .env.example .env
+# REQUIRED: set POSTGRES_PASSWORD and MINIO_ROOT_PASSWORD in .env
+# (generate with: openssl rand -hex 16)
 docker compose up --build
 ```
 
@@ -63,9 +65,10 @@ cd ai && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd mobile && npx tsc --noEmit && npx expo lint && npx jest
 ```
 
-Integration tests that need PostgreSQL run only when `TEST_DATABASE_URL` is set:
+Integration tests that need PostgreSQL run only when `TEST_DATABASE_URL` is set
+(use the credentials you configured in `.env`):
 
 ```bash
 cd backend
-TEST_DATABASE_URL='postgres://betaread:betaread@localhost:5432/betaread?sslmode=disable' go test ./internal/migrate
+TEST_DATABASE_URL='postgres://<user>:<password>@localhost:5432/<db>?sslmode=disable' go test ./internal/migrate
 ```

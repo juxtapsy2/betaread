@@ -46,8 +46,9 @@ Documented in `api/openapi.yaml`:
 # Via Docker (preferred in the testing phase)
 docker compose up --build api
 
-# Locally
-DATABASE_URL='postgres://betaread:betaread@localhost:5432/betaread?sslmode=disable' go run ./cmd/api
+# Locally (credentials from your .env at the repo root)
+set -a; source ../.env; set +a
+DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:$POSTGRES_PORT/$POSTGRES_DB?sslmode=disable" go run ./cmd/api
 ```
 
 ## Tests
@@ -56,6 +57,8 @@ DATABASE_URL='postgres://betaread:betaread@localhost:5432/betaread?sslmode=disab
 go vet ./...
 go test ./...
 
-# Migration integration test requires a reachable database:
-TEST_DATABASE_URL='postgres://betaread:betaread@localhost:5432/betaread?sslmode=disable' go test ./internal/migrate
+# Migration integration test requires a reachable database
+# (credentials from your .env at the repo root):
+set -a; source ../.env; set +a
+TEST_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:$POSTGRES_PORT/$POSTGRES_DB?sslmode=disable" go test ./internal/migrate
 ```
