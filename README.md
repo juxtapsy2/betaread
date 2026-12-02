@@ -37,6 +37,7 @@ docker compose up --build
 |---|---|---|
 | Go backend | http://localhost:8080 | `GET /api/v1/health/live` |
 | Python AI service | http://localhost:8000 | `GET /internal/v1/health/live` |
+| Expo web UI | http://localhost:8081 | `GET /` |
 | PostgreSQL | localhost:5432 | `pg_isready` (healthcheck) |
 | MinIO API / console | http://localhost:9000 / :9001 | `GET /minio/health/live` |
 
@@ -48,8 +49,13 @@ curl http://localhost:8000/internal/v1/health/ready
 
 The backend applies pending SQL migrations automatically on startup.
 
-> The mobile app runs on the host (Expo dev server + device/simulator), not in Docker:
-> `cd mobile && cp .env.example .env && npm install && npx expo start`.
+Browser origins are controlled by `CORS_ALLOWED_ORIGINS` (default
+`http://localhost:8081`, matching the web UI). When you change `WEB_PORT` or
+access the UI from another device, update `CORS_ALLOWED_ORIGINS` and
+`EXPO_PUBLIC_API_URL` in `.env` to match.
+
+> The mobile app also runs on the host for device testing (Expo Go):
+> `cd mobile && npm install && npx expo start`.
 
 ## Development
 

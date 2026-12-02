@@ -14,7 +14,7 @@ type pingerFunc func(ctx context.Context) error
 func (f pingerFunc) Ping(ctx context.Context) error { return f(ctx) }
 
 func TestLiveReturnsOK(t *testing.T) {
-	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"))
+	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health/live", nil)
 	rec := httptest.NewRecorder()
@@ -37,7 +37,7 @@ func TestLiveReturnsOK(t *testing.T) {
 }
 
 func TestReadyReturnsOKWhenDatabaseReachable(t *testing.T) {
-	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"))
+	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil)
 	rec := httptest.NewRecorder()
@@ -59,7 +59,7 @@ func TestReadyReturnsOKWhenDatabaseReachable(t *testing.T) {
 func TestReadyReturnsUnavailableWhenDatabaseUnreachable(t *testing.T) {
 	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error {
 		return errors.New("connection refused")
-	}), "test"))
+	}), "test"), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil)
 	rec := httptest.NewRecorder()
@@ -79,7 +79,7 @@ func TestReadyReturnsUnavailableWhenDatabaseUnreachable(t *testing.T) {
 }
 
 func TestUnknownRouteReturnsStructuredNotFound(t *testing.T) {
-	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"))
+	router := NewRouter(NewHealth(pingerFunc(func(context.Context) error { return nil }), "test"), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil)
 	rec := httptest.NewRecorder()

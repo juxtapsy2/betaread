@@ -17,10 +17,11 @@ type errorResponse struct {
 	Error errorBody `json:"error"`
 }
 
-// NewRouter builds the HTTP router with the given health dependency.
-func NewRouter(health *HealthHandler) *gin.Engine {
+// NewRouter builds the HTTP router with the given health dependency and
+// CORS allowlist (empty disables CORS).
+func NewRouter(health *HealthHandler, corsAllowedOrigins []string) *gin.Engine {
 	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery(), middleware.RequestID())
+	router.Use(gin.Logger(), gin.Recovery(), middleware.RequestID(), middleware.CORS(corsAllowedOrigins))
 
 	v1 := router.Group("/api/v1")
 	{
