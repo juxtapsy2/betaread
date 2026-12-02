@@ -1,0 +1,15 @@
+{
+  "colors": [
+    { "name": "black", "rgb": [30, 30, 30] },
+    { "name": "white", "rgb": [240, 240, 240] },
+    { "name": "gray", "rgb": [128, 128, 128] },
+    { "name": "red", "rgb": [220, 50, 47] },
+    { "name": "orange", "rgb": [245, 130, 48] },
+    { "name": "yellow", "rgb": [245, 205, 60] },
+    { "name": "green", "rgb": [70, 170, 80] },
+    { "name": "blue", "rgb": [50, 100, 210] },
+    { "name": "purple", "rgb": [145, 80, 190] },
+    { "name": "pink", "rgb": [240, 130, 180] },
+    { "name": "brown", "rgb": [140, 95, 60] }
+  ]
+}
