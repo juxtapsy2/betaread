@@ -55,3 +55,53 @@ func TestLoadReadsOverrides(t *testing.T) {
 		t.Errorf("DatabaseURL = %q", cfg.DatabaseURL)
 	}
 }
+
+func TestLoadCORSDefaultDisabled(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(cfg.CORSAllowedOrigins) != 0 {
+		t.Errorf("CORSAllowedOrigins = %v, want empty", cfg.CORSAllowedOrigins)
+	}
+}
+
+func TestLoadCORSOriginList(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:8081, https://app.example.com/")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := []string{"http://localhost:8081", "https://app.example.com"}
+	if len(cfg.CORSAllowedOrigins) != len(want) {
+		t.Fatalf("CORSAllowedOrigins = %v, want %v", cfg.CORSAllowedOrigins, want)
+	}
+	for i := range want {
+		if cfg.CORSAllowedOrigins[i] != want[i] {
+			t.Errorf("CORSAllowedOrigins[%d] = %q, want %q", i, cfg.CORSAllowedOrigins[i], want[i])
+		}
+	}
+}
+
+func TestLoadCORSRejectsInvalidOrigin(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "not-a-url")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for invalid CORS_ALLOWED_ORIGINS entry")
+	}
+}
+
+func TestLoadCORSRejectsNonHTTPOrigin(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "ftp://example.com")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for non-http CORS_ALLOWED_ORIGINS entry")
+	}
+}

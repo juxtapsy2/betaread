@@ -22,6 +22,7 @@ api/openapi.yaml      public API contract
 | `DATABASE_URL` | yes | — | PostgreSQL connection string |
 | `HTTP_ADDR` | no | `:8080` | Listen address |
 | `GIN_MODE` | no | `release` | `debug`, `release`, or `test` |
+| `CORS_ALLOWED_ORIGINS` | no | — (CORS disabled) | Comma-separated browser origins allowed by CORS, e.g. `http://localhost:8081` |
 
 Startup fails fast when required configuration is missing.
 

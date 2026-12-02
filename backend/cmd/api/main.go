@@ -52,7 +52,7 @@ func run() error {
 	slog.Info("migrations up to date")
 
 	gin.SetMode(cfg.GinMode)
-	router := handler.NewRouter(handler.NewHealth(pool, version))
+	router := handler.NewRouter(handler.NewHealth(pool, version), cfg.CORSAllowedOrigins)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
